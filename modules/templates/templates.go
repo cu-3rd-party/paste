@@ -1,5 +1,5 @@
 // Package templates renders html/template files from templates/. A template
-// is named by its path without the .tmpl suffix ("todo/list").
+// is named by its path without the .tmpl suffix ("paste/view").
 package templates
 
 import (
@@ -10,7 +10,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/pxc1984/template-go-htmx/modules/assets"
+	"git.cu3rd.ru/cu3rd/paste/modules/assets"
 )
 
 // HTMLRenderer renders named templates.

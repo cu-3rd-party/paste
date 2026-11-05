@@ -1,11 +1,18 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ru">
 <head>
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
-	<title>{{if .Title}}{{.Title}} - {{end}}Template</title>
+	<meta name="theme-color" content="#050505">
+	<title>{{if .Title}}{{.Title}} - {{end}}paste.cu3rd</title>
+	{{FaviconLink}}
 	<link rel="stylesheet" href="{{AssetURL "css/index.css"}}">
+	{{with .HighlightCSS}}<style>{{.}}</style>{{end}}
 	<script defer src="{{AssetURL "js/index.js"}}"></script>
 </head>
-<body class="min-h-screen bg-gray-50 text-gray-900 dark:bg-gray-950 dark:text-gray-100" hx-headers='{"X-Requested-With": "htmx"}'>
-<main class="mx-auto max-w-xl px-4 py-10">
+<body class="flex min-h-screen flex-col bg-page text-ink" hx-headers='{"X-Requested-With": "htmx"}'>
+<nav class="flex h-[49px] shrink-0 items-center gap-3 border-b border-line bg-page px-4 sm:px-5">
+	<a href="/" aria-label="3rd party, новая вставка">{{InlineLogo}}</a>
+	<a href="/" class="text-ink-light hover:text-ink">paste</a>
+</nav>
+<main class="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">

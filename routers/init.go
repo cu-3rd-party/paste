@@ -4,7 +4,7 @@ package routers
 import (
 	"net/http"
 
-	"github.com/pxc1984/template-go-htmx/routers/web"
+	"git.cu3rd.ru/cu3rd/paste/routers/web"
 )
 
 // NormalRoutes returns the full application handler.

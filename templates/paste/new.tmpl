@@ -1,0 +1,57 @@
+{{template "base/head" .}}
+<form method="post" action="/" enctype="multipart/form-data" class="flex flex-col gap-4">
+	<label for="content" class="sr-only">Текст</label>
+	<textarea id="content" name="content" rows="18" spellcheck="false" autofocus
+		placeholder="Вставьте код или текст…"
+		class="w-full resize-y rounded-box border border-line bg-code p-3 font-mono text-ink focus:border-ink-light focus:outline-none"></textarea>
+	<div class="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end">
+		<label class="flex flex-col gap-1">
+			<span class="text-ink-light">или файл (до {{FileSize .MaxSize}})</span>
+			<input type="file" name="file" class="text-ink-light file:mr-3 file:rounded-box file:border-0 file:bg-secondary file:px-3 file:py-2 file:text-ink hover:file:bg-secondary-hover">
+		</label>
+		<label class="flex flex-col gap-1">
+			<span class="text-ink-light">Имя файла: по расширению выбирается подсветка</span>
+			<input type="text" name="name" maxlength="255" placeholder="main.go"
+				class="rounded-box border border-line bg-code px-3 py-2 font-mono focus:border-ink-light focus:outline-none">
+		</label>
+		<label class="flex flex-col gap-1">
+			<span class="text-ink-light">Хранить</span>
+			<select name="expires" class="rounded-box border border-line bg-code px-3 py-2 focus:border-ink-light focus:outline-none">
+				{{range .Expiries}}<option value="{{.Value}}"{{if eq .Value $.DefaultExpiry}} selected{{end}}>{{.Label}}</option>{{end}}
+			</select>
+		</label>
+		<button type="submit" class="btn btn-primary">Поделиться</button>
+	</div>
+</form>
+
+{{if .Pastes}}
+<section class="mt-10">
+	<h2 class="mb-2 text-base font-semibold">Ваши вставки</h2>
+	<table class="w-full">
+		<tbody id="paste-list">
+			{{range .Pastes}}
+			<tr class="paste-item border-t border-line" id="paste-{{.Slug}}">
+				<td class="py-2 pr-3"><a class="font-mono underline hover:text-ink-light" href="/{{.Slug}}">{{if .Name}}{{.Name}}{{else}}{{.Slug}}{{end}}</a></td>
+				<td class="hidden py-2 pr-3 text-ink-light sm:table-cell">{{FileSize .Size}}</td>
+				<td class="hidden py-2 pr-3 text-ink-light sm:table-cell">до {{TimeMSK .ExpiresUnix}}</td>
+				<td class="py-2 text-right">
+					<form method="post" action="/{{.Slug}}/delete" hx-post="/{{.Slug}}/delete" hx-target="closest tr" hx-swap="outerHTML">
+						<input type="hidden" name="from" value="list">
+						<button type="submit" class="text-ink-light underline hover:text-danger-text">удалить</button>
+					</form>
+				</td>
+			</tr>
+			{{end}}
+		</tbody>
+	</table>
+</section>
+{{end}}
+
+<section class="mt-10 text-ink-light">
+	<h2 class="mb-2 text-base font-semibold text-ink">Из терминала</h2>
+	<pre class="code-value overflow-x-auto p-3">curl -F file=@main.go {{.BaseURL}}
+some-command | curl -F file=@- -F name=out.log -F expires=1d {{.BaseURL}}</pre>
+	<p class="mt-2">В ответ придёт ссылка, а в заголовке <code>X-Paste-Owner</code> — секрет для удаления:
+	<code class="code-value px-1">curl -d owner=СЕКРЕТ {{.BaseURL}}/ID/delete</code>. Срок: 1h, 1d, 1w (по умолчанию) или 30d.</p>
+</section>
+{{template "base/footer" .}}

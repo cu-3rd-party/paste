@@ -14,11 +14,11 @@ htmx.config.responseHandling = [
 // https://htmx.org/events/#htmx:sendError
 document.body.addEventListener('htmx:sendError', (event: Event) => {
   const {detail} = event as CustomEvent;
-  showErrorToast(`Network error when calling ${detail.requestConfig.path}`);
+  showErrorToast(`Нет связи с сервером: ${detail.requestConfig.path}`);
 });
 
 // https://htmx.org/events/#htmx:responseError
 document.body.addEventListener('htmx:responseError', (event: Event) => {
   const {detail} = event as CustomEvent;
-  showErrorToast(detail.xhr.responseText || `Error ${detail.xhr.status} when calling ${detail.requestConfig.path}`);
+  showErrorToast(detail.xhr.responseText || `Ошибка ${detail.xhr.status}: ${detail.requestConfig.path}`);
 });

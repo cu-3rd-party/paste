@@ -5,7 +5,7 @@ package main
 import (
 	"embed"
 
-	"github.com/pxc1984/template-go-htmx/modules/assets"
+	"git.cu3rd.ru/cu3rd/paste/modules/assets"
 )
 
 //go:embed templates public

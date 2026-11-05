@@ -1,8 +1,8 @@
 export type ToastLevel = 'info' | 'error';
 
 const levelClasses: Record<ToastLevel, string> = {
-  info: 'bg-gray-900 text-white dark:bg-gray-100 dark:text-gray-900',
-  error: 'bg-red-600 text-white',
+  info: 'border border-line bg-code text-ink',
+  error: 'border border-danger-border bg-danger-bg text-danger-text',
 };
 
 export function showToast(message: string, level: ToastLevel = 'info', duration = 5000): HTMLElement {
@@ -13,7 +13,7 @@ export function showToast(message: string, level: ToastLevel = 'info', duration 
     document.body.append(container);
   }
   const toast = document.createElement('div');
-  toast.className = `toast rounded px-4 py-2 text-sm shadow ${levelClasses[level]}`;
+  toast.className = `toast rounded-box px-4 py-2 text-sm shadow ${levelClasses[level]}`;
   toast.setAttribute('role', level === 'error' ? 'alert' : 'status');
   toast.textContent = message;
   container.append(toast);

@@ -12,9 +12,10 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/pxc1984/template-go-htmx/models/db"
-	"github.com/pxc1984/template-go-htmx/models/migrations"
-	"github.com/pxc1984/template-go-htmx/modules/setting"
+	"git.cu3rd.ru/cu3rd/paste/models/db"
+	"git.cu3rd.ru/cu3rd/paste/models/migrations"
+	"git.cu3rd.ru/cu3rd/paste/modules/setting"
+	"git.cu3rd.ru/cu3rd/paste/modules/storage"
 
 	"github.com/go-testfixtures/testfixtures/v3"
 	"github.com/stretchr/testify/assert"
@@ -22,7 +23,10 @@ import (
 	"xorm.io/builder"
 )
 
-var fixtures *testfixtures.Loader
+var (
+	fixtures   *testfixtures.Loader
+	storageDir string
+)
 
 // ProjectRoot returns the repository root.
 func ProjectRoot() string {
@@ -34,8 +38,8 @@ func ProjectRoot() string {
 }
 
 // MainTest sets up a migrated database with fixtures, runs setup and then
-// the tests. By default it uses a fresh sqlite file; set TEMPLATE_DB_TYPE=postgres
-// and TEMPLATE_DB_DSN to run against PostgreSQL (its public schema is wiped).
+// the tests. By default it uses a fresh sqlite file; set PASTE_DB_TYPE=postgres
+// and PASTE_DB_DSN to run against PostgreSQL (its public schema is wiped).
 func MainTest(m *testing.M, setup ...func()) {
 	os.Exit(mainTest(m, setup...))
 }
@@ -44,13 +48,19 @@ func mainTest(m *testing.M, setup ...func()) int {
 	setting.Load()
 	setting.StaticRoot = ProjectRoot()
 	if setting.DBType == "sqlite" {
-		dir, err := os.MkdirTemp("", "template-test-")
+		dir, err := os.MkdirTemp("", "paste-test-")
 		if err != nil {
 			return fatal("tempdir: %v", err)
 		}
 		defer func() { _ = os.RemoveAll(dir) }()
 		setting.DBDSN = filepath.Join(dir, "test.db")
 	}
+	dir, err := os.MkdirTemp("", "paste-blobs-")
+	if err != nil {
+		return fatal("tempdir: %v", err)
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+	storageDir = dir
 	if err := InitFixtures(context.Background()); err != nil {
 		return fatal("init fixtures: %v", err)
 	}
@@ -105,9 +115,24 @@ func PrepareTestDatabase(t testing.TB) {
 	require.NoError(t, LoadFixtures())
 }
 
-// LoadFixtures reloads all fixtures (for harnesses without a testing.TB).
+// LoadFixtures reloads all fixtures (for harnesses without a testing.TB):
+// the rows and, as a fresh storage directory, the contents in models/fixtures/blobs.
 func LoadFixtures() error {
-	return fixtures.Load()
+	if err := fixtures.Load(); err != nil {
+		return err
+	}
+	if err := os.RemoveAll(storageDir); err != nil {
+		return err
+	}
+	if err := os.CopyFS(storageDir, os.DirFS(filepath.Join(ProjectRoot(), "models", "fixtures", "blobs"))); err != nil {
+		return err
+	}
+	s, err := storage.NewLocal(storageDir)
+	if err != nil {
+		return err
+	}
+	storage.Set(s)
+	return nil
 }
 
 // AssertExistsAndLoadBean asserts exactly one row matches the conditions and returns it.

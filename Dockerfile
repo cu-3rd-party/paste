@@ -14,11 +14,10 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 COPY --from=frontend /src/public/assets public/assets
-RUN CGO_ENABLED=0 go build -trimpath -tags bindata -ldflags '-s -w' -o /out/template .
+RUN CGO_ENABLED=0 go build -trimpath -tags bindata -ldflags '-s -w' -o /out/paste .
 
 FROM gcr.io/distroless/static-debian12:nonroot
-COPY --from=backend /out/template /app/template
-ENV TEMPLATE_HTTP_ADDR=:3000 TEMPLATE_DB_DSN=/data/template.db
-VOLUME /data
-EXPOSE 3000
-ENTRYPOINT ["/app/template", "web"]
+COPY --from=backend /out/paste /app/paste
+ENV PASTE_HTTP_ADDR=:8080 PASTE_DB_TYPE=postgres
+EXPOSE 8080
+ENTRYPOINT ["/app/paste", "web"]

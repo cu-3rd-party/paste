@@ -9,7 +9,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/pxc1984/template-go-htmx/modules/setting"
+	"git.cu3rd.ru/cu3rd/paste/modules/setting"
 )
 
 var embedded fs.FS

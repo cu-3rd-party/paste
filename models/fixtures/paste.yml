@@ -1,0 +1,44 @@
+# owner-secret-1 → 8b50c3bd…, owner-secret-2 → 41dad525…; contents in blobs/<slug>
+- id: 1
+  slug: GoCode23
+  name: main.go
+  content_type: text/plain; charset=utf-8
+  size: 46
+  is_text: true
+  language: Go
+  owner_hash: 8b50c3bd6aa123e62fb8a3582a8a2cb11cf63a0d6aa3d0acbd91bc1f6bf60077
+  created_unix: 1793800000
+  expires_unix: 4102444800 # 2100
+
+- id: 2
+  slug: BinFile2
+  name: blob.bin
+  content_type: application/octet-stream
+  size: 4
+  is_text: false
+  language: ""
+  owner_hash: 41dad5256746fc951a2e6c57d29a843f4cb946ef93122156f3d4bd1c4117e262
+  created_unix: 1793800000
+  expires_unix: 4102444800
+
+- id: 3
+  slug: Expired3
+  name: old.txt
+  content_type: text/plain; charset=utf-8
+  size: 4
+  is_text: true
+  language: ""
+  owner_hash: 8b50c3bd6aa123e62fb8a3582a8a2cb11cf63a0d6aa3d0acbd91bc1f6bf60077
+  created_unix: 1700000000
+  expires_unix: 1700003600
+
+- id: 4
+  slug: PageHtml
+  name: page.html
+  content_type: text/html; charset=utf-8
+  size: 30
+  is_text: false
+  language: ""
+  owner_hash: 41dad5256746fc951a2e6c57d29a843f4cb946ef93122156f3d4bd1c4117e262
+  created_unix: 1793800000
+  expires_unix: 4102444800

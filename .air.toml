@@ -3,8 +3,8 @@ root = "."
 tmp_dir = "tmp"
 
 [build]
-cmd = "go build -o ./tmp/template ."
-bin = "./tmp/template"
+cmd = "go build -o ./tmp/paste ."
+bin = "./tmp/paste"
 include_ext = ["go"]
 exclude_dir = ["node_modules", "public", "tmp", "tests", "web_src"]
 exclude_regex = ["_test\\.go$"]

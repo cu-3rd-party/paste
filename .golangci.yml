@@ -38,7 +38,7 @@ linters:
           files:
             - "**/models/migrations/**"
           deny:
-            - pkg: github.com/pxc1984/template-go-htmx/models
+            - pkg: git.cu3rd.ru/cu3rd/paste/models
               desc: >
                 Migrations must not import application models: models are the latest schema,
                 migrations run against the schema that existed when they were authored.
@@ -55,8 +55,8 @@ linters:
           msg: use log/slog
     importas:
       alias:
-        - pkg: github.com/pxc1984/template-go-htmx/models/todo
-          alias: todo_model
+        - pkg: git.cu3rd.ru/cu3rd/paste/models/paste
+          alias: paste_model
     nakedret:
       max-func-lines: 0
     revive:

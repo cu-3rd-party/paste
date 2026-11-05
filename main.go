@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/pxc1984/template-go-htmx/cmd"
+	"git.cu3rd.ru/cu3rd/paste/cmd"
 )
 
 func main() {

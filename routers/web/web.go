@@ -4,10 +4,10 @@ package web
 import (
 	"net/http"
 
-	"github.com/pxc1984/template-go-htmx/models/db"
-	"github.com/pxc1984/template-go-htmx/modules/assets"
-	"github.com/pxc1984/template-go-htmx/routers/web/todo"
-	"github.com/pxc1984/template-go-htmx/services/context"
+	"git.cu3rd.ru/cu3rd/paste/models/db"
+	"git.cu3rd.ru/cu3rd/paste/modules/assets"
+	"git.cu3rd.ru/cu3rd/paste/routers/web/paste"
+	"git.cu3rd.ru/cu3rd/paste/services/context"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
@@ -16,7 +16,7 @@ import (
 // Routes returns the router for the web UI.
 func Routes() http.Handler {
 	r := chi.NewRouter()
-	r.Use(middleware.Logger, middleware.Recoverer)
+	r.Use(middleware.Logger, middleware.Recoverer, securityHeaders)
 
 	// public/ contains assets/ (webpack output), so the URL path maps 1:1
 	r.Handle("/assets/*", http.FileServerFS(assets.Public()))
@@ -29,21 +29,28 @@ func Routes() http.Handler {
 	})
 
 	r.Group(func(r chi.Router) {
-		// rejects cross-site POST/PATCH/DELETE using Sec-Fetch-Site / Origin
+		// rejects cross-site POST/PATCH/DELETE using Sec-Fetch-Site / Origin;
+		// curl sends neither and passes
 		r.Use(http.NewCrossOriginProtection().Handler)
 
-		r.Method(http.MethodGet, "/", context.Handler(todo.List))
-		r.Route("/todos", func(r chi.Router) {
-			r.Method(http.MethodPost, "/", context.Handler(todo.Create))
-			r.Method(http.MethodPost, "/clear-done", context.Handler(todo.ClearDone))
-			r.Route("/{id}", func(r chi.Router) {
-				r.Method(http.MethodGet, "/", context.Handler(todo.View))
-				r.Method(http.MethodGet, "/edit", context.Handler(todo.Edit))
-				r.Method(http.MethodPost, "/edit", context.Handler(todo.Update))
-				r.Method(http.MethodPost, "/toggle", context.Handler(todo.Toggle))
-				r.Method(http.MethodPost, "/delete", context.Handler(todo.Delete))
-			})
+		r.Method(http.MethodGet, "/", context.Handler(paste.New))
+		r.Method(http.MethodPost, "/", context.Handler(paste.Create))
+		r.Route("/{slug:[A-Za-z0-9]{8}}", func(r chi.Router) {
+			r.Method(http.MethodGet, "/", context.Handler(paste.View))
+			r.Method(http.MethodGet, "/raw", context.Handler(paste.Raw))
+			r.Method(http.MethodGet, "/download", context.Handler(paste.Download))
+			r.Method(http.MethodPost, "/delete", context.Handler(paste.Delete))
 		})
 	})
 	return r
+}
+
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Referrer-Policy", "same-origin")
+		next.ServeHTTP(w, r)
+	})
 }

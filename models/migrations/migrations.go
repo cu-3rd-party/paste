@@ -18,7 +18,7 @@ type migration struct {
 
 // Append-only: never edit or reorder existing entries.
 var migrations = []migration{
-	{"create todo table", v1CreateTodo},
+	{"create paste table", v1CreatePaste},
 }
 
 // Version stores the current schema version.

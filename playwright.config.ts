@@ -1,7 +1,7 @@
 import {devices, type PlaywrightTestConfig} from '@playwright/test';
 
-// the Go harness in tests/e2e/e2e_test.go starts the server and sets TEMPLATE_URL
-const BASE_URL = process.env.TEMPLATE_URL?.replace(/\/$/g, '') || 'http://localhost:3003';
+// the Go harness in tests/e2e/e2e_test.go starts the server and sets PASTE_URL
+const BASE_URL = process.env.PASTE_URL?.replace(/\/$/g, '') || 'http://localhost:3003';
 
 // use a preinstalled browser instead of `playwright install` (e.g. in sandboxes)
 const chromiumLaunchOptions = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ?

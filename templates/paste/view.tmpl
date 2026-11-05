@@ -1,0 +1,32 @@
+{{template "base/head" .}}
+{{with .Paste}}
+<div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+	<div>
+		<h1 class="break-all font-mono text-base font-semibold">{{if .Name}}{{.Name}}{{else}}{{.Slug}}{{end}}</h1>
+		<p class="text-ink-light">{{FileSize .Size}}{{if .Language}} · {{.Language}}{{end}} · хранится до {{TimeMSK .ExpiresUnix}}</p>
+	</div>
+	<div class="flex flex-wrap gap-2">
+		<button type="button" class="btn btn-secondary" data-copy="paste-url">Ссылка</button>
+		{{if .IsText}}<button type="button" class="btn btn-secondary" data-copy-url="/{{.Slug}}/raw">Копировать</button>
+		<a class="btn btn-secondary text-center" href="/{{.Slug}}/raw">Raw</a>{{end}}
+		<a class="btn btn-secondary text-center" href="/{{.Slug}}/download">Скачать</a>
+		{{if $.IsOwner}}
+		<form method="post" action="/{{.Slug}}/delete" hx-post="/{{.Slug}}/delete" hx-confirm="Удалить вставку?" class="contents">
+			<button type="submit" class="btn btn-secondary hover:text-danger-text">Удалить</button>
+		</form>
+		{{end}}
+	</div>
+</div>
+<span id="paste-url" hidden>{{$.URL}}</span>
+
+{{if $.Code}}
+<div class="paste-code overflow-x-auto rounded-box border border-line bg-code">{{$.Code}}</div>
+{{else if $.IsImage}}
+<img src="/{{.Slug}}/raw" alt="{{.Name}}" class="max-w-full rounded-box border border-line">
+{{else if .IsText}}
+<p class="text-ink-light">Текст слишком большой для просмотра на странице: откройте <a class="underline" href="/{{.Slug}}/raw">raw</a> или скачайте.</p>
+{{else}}
+<p class="text-ink-light">Файл {{.ContentType}}: просмотр недоступен, скачайте его.</p>
+{{end}}
+{{end}}
+{{template "base/footer" .}}

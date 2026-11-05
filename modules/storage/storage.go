@@ -1,0 +1,147 @@
+// Package storage keeps paste contents outside the database: a directory for
+// local runs and tests, an S3 bucket in production (its quota caps total size).
+package storage
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net/url"
+	"os"
+	"path/filepath"
+
+	"git.cu3rd.ru/cu3rd/paste/modules/setting"
+
+	"github.com/minio/minio-go/v7"
+	"github.com/minio/minio-go/v7/pkg/credentials"
+)
+
+// ErrNotExist is returned by Get for a missing object.
+var ErrNotExist = errors.New("object does not exist")
+
+// Storage stores blobs by key.
+type Storage interface {
+	Put(ctx context.Context, key string, data []byte) error
+	Get(ctx context.Context, key string) (io.ReadCloser, error)
+	Delete(ctx context.Context, key string) error
+}
+
+var current Storage
+
+// Init configures storage from setting: S3 when PASTE_S3_URL is set, a directory otherwise.
+func Init(ctx context.Context) error {
+	if setting.S3URL == "" {
+		s, err := NewLocal(setting.StoragePath)
+		if err != nil {
+			return err
+		}
+		current = s
+		return nil
+	}
+	s, err := NewS3(ctx, setting.S3URL, setting.S3AccessKey, setting.S3SecretKey, setting.S3Bucket)
+	if err != nil {
+		return err
+	}
+	current = s
+	return nil
+}
+
+// Set replaces the storage (tests).
+func Set(s Storage) { current = s }
+
+// Get returns the configured storage.
+func Get() Storage { return current }
+
+// Local stores blobs as files in a directory.
+type Local struct{ dir string }
+
+// NewLocal creates dir if needed.
+func NewLocal(dir string) (*Local, error) {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return nil, err
+	}
+	return &Local{dir: dir}, nil
+}
+
+// keys are generated slugs, never user input, but keep them inside dir anyway
+func (l *Local) path(key string) string { return filepath.Join(l.dir, filepath.Base(key)) }
+
+// Put writes the blob.
+func (l *Local) Put(_ context.Context, key string, data []byte) error {
+	return os.WriteFile(l.path(key), data, 0o644)
+}
+
+// Get opens the blob.
+func (l *Local) Get(_ context.Context, key string) (io.ReadCloser, error) {
+	f, err := os.Open(l.path(key))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, ErrNotExist
+	}
+	return f, err
+}
+
+// Delete removes the blob; a missing one is not an error.
+func (l *Local) Delete(_ context.Context, key string) error {
+	if err := os.Remove(l.path(key)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+// S3 stores blobs in a bucket.
+type S3 struct {
+	client *minio.Client
+	bucket string
+}
+
+// NewS3 connects to an S3 endpoint given as a URL.
+func NewS3(ctx context.Context, rawURL, accessKey, secretKey, bucket string) (*S3, error) {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return nil, fmt.Errorf("s3 url: %w", err)
+	}
+	client, err := minio.New(u.Host, &minio.Options{
+		Creds:        credentials.NewStaticV4(accessKey, secretKey, ""),
+		Secure:       u.Scheme == "https",
+		Region:       "us-east-1",
+		BucketLookup: minio.BucketLookupPath,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if _, err := client.BucketExists(ctx, bucket); err != nil {
+		return nil, fmt.Errorf("s3 bucket %s: %w", bucket, err)
+	}
+	return &S3{client: client, bucket: bucket}, nil
+}
+
+// Put uploads the blob.
+func (s *S3) Put(ctx context.Context, key string, data []byte) error {
+	_, err := s.client.PutObject(ctx, s.bucket, key, bytes.NewReader(data), int64(len(data)),
+		minio.PutObjectOptions{ContentType: "application/octet-stream"})
+	return err
+}
+
+// Get downloads the blob.
+func (s *S3) Get(ctx context.Context, key string) (io.ReadCloser, error) {
+	obj, err := s.client.GetObject(ctx, s.bucket, key, minio.GetObjectOptions{})
+	if err != nil {
+		return nil, err
+	}
+	// GetObject is lazy: Stat surfaces a missing key before the caller writes headers
+	if _, err := obj.Stat(); err != nil {
+		_ = obj.Close()
+		if minio.ToErrorResponse(err).Code == minio.NoSuchKey {
+			return nil, ErrNotExist
+		}
+		return nil, err
+	}
+	return obj, nil
+}
+
+// Delete removes the blob; S3 does not report missing keys.
+func (s *S3) Delete(ctx context.Context, key string) error {
+	return s.client.RemoveObject(ctx, s.bucket, key, minio.RemoveObjectOptions{})
+}

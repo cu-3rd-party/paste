@@ -5,7 +5,7 @@
 // app router), which tests/e2e/utils_e2e.ts calls before every test.
 //
 //	make test-e2e                       # all files
-//	make test-e2e#todo                  # tests/e2e/todo.test.e2e.ts
+//	make test-e2e#paste                 # tests/e2e/paste.test.e2e.ts
 //	PLAYWRIGHT_PROJECT=firefox make test-e2e
 package e2e
 
@@ -20,9 +20,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/pxc1984/template-go-htmx/models/unittest"
-	"github.com/pxc1984/template-go-htmx/routers"
-	"github.com/pxc1984/template-go-htmx/tests"
+	"git.cu3rd.ru/cu3rd/paste/models/unittest"
+	"git.cu3rd.ru/cu3rd/paste/routers"
+	"git.cu3rd.ru/cu3rd/paste/tests"
 
 	"github.com/stretchr/testify/require"
 )
@@ -31,7 +31,7 @@ var baseURL string
 
 func TestMain(m *testing.M) {
 	unittest.MainTest(m, func() {
-		addr := os.Getenv("TEMPLATE_E2E_ADDR")
+		addr := os.Getenv("PASTE_E2E_ADDR")
 		if addr == "" {
 			addr = "localhost:3003"
 		}
@@ -76,7 +76,7 @@ func TestE2e(t *testing.T) {
 			}
 			cmd := exec.CommandContext(t.Context(), "npx", args...)
 			cmd.Dir = root
-			cmd.Env = append(os.Environ(), "TEMPLATE_URL="+baseURL)
+			cmd.Env = append(os.Environ(), "PASTE_URL="+baseURL)
 			var out bytes.Buffer
 			cmd.Stdout, cmd.Stderr = &out, &out
 			if err := cmd.Run(); err != nil {

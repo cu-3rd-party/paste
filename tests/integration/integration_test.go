@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/pxc1984/template-go-htmx/models/unittest"
-	"github.com/pxc1984/template-go-htmx/routers"
+	"git.cu3rd.ru/cu3rd/paste/models/unittest"
+	"git.cu3rd.ru/cu3rd/paste/routers"
 
 	"github.com/PuerkitoBio/goquery"
 	"github.com/stretchr/testify/assert"

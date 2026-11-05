@@ -1,9 +1,9 @@
-package todo_test
+package paste_test
 
 import (
 	"testing"
 
-	"github.com/pxc1984/template-go-htmx/models/unittest"
+	"git.cu3rd.ru/cu3rd/paste/models/unittest"
 )
 
 func TestMain(m *testing.M) {

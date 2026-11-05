@@ -7,8 +7,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/pxc1984/template-go-htmx/models/migrations"
-	"github.com/pxc1984/template-go-htmx/modules/setting"
+	"git.cu3rd.ru/cu3rd/paste/models/migrations"
+	"git.cu3rd.ru/cu3rd/paste/modules/setting"
 
 	_ "github.com/lib/pq"  // postgres driver
 	_ "modernc.org/sqlite" // pure-Go sqlite driver

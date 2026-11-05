@@ -9,7 +9,7 @@ GOLANGCI_LINT_PACKAGE ?= github.com/golangci/golangci-lint/v2/cmd/golangci-lint@
 GOFUMPT_PACKAGE ?= mvdan.cc/gofumpt@v0.9.2
 GOVULNCHECK_PACKAGE ?= golang.org/x/vuln/cmd/govulncheck@v1.1.4
 
-EXECUTABLE ?= template
+EXECUTABLE ?= paste
 TAGS ?=
 LDFLAGS ?= -s -w
 GOTESTFLAGS ?=
@@ -17,7 +17,7 @@ PLAYWRIGHT_PROJECT ?= chromium
 
 GO_SOURCES := $(shell find . -type f -name '*.go' -not -path './node_modules/*')
 WEB_SOURCES := $(shell find web_src templates -type f) package-lock.json webpack.config.ts tailwind.config.ts
-GO_TEST_PACKAGES ?= $(filter-out github.com/pxc1984/template-go-htmx/tests/integration github.com/pxc1984/template-go-htmx/tests/e2e,$(shell $(GO) list ./...))
+GO_TEST_PACKAGES ?= $(filter-out git.cu3rd.ru/cu3rd/paste/tests/integration git.cu3rd.ru/cu3rd/paste/tests/e2e,$(shell $(GO) list ./...))
 
 .PHONY: all
 all: build
@@ -33,6 +33,7 @@ help:
 	@echo " - test                  test-frontend + test-backend (unit)"
 	@echo " - test-sqlite           integration tests on sqlite"
 	@echo " - test-pgsql            integration tests on postgres (TEST_PGSQL_DSN)"
+	@echo " - test-s3               S3 storage on a real server (PASTE_TEST_S3_URL)"
 	@echo " - test-e2e[#name]       playwright e2e tests (PLAYWRIGHT_PROJECT=$(PLAYWRIGHT_PROJECT))"
 	@echo " - checks                tidy-check, fmt-check, security-check"
 
@@ -176,18 +177,28 @@ test-backend:
 
 .PHONY: test-sqlite
 test-sqlite:
-	TEMPLATE_DB_TYPE=sqlite $(GO) test $(GOTESTFLAGS) ./tests/integration/...
+	PASTE_DB_TYPE=sqlite $(GO) test $(GOTESTFLAGS) ./tests/integration/...
 
 # run a single integration test: make test-sqlite#TestTodoCreate
 .PHONY: test-sqlite\#%
 test-sqlite\#%:
-	TEMPLATE_DB_TYPE=sqlite $(GO) test $(GOTESTFLAGS) ./tests/integration/... -run '$*'
+	PASTE_DB_TYPE=sqlite $(GO) test $(GOTESTFLAGS) ./tests/integration/... -run '$*'
 
 TEST_PGSQL_DSN ?= postgres://postgres:postgres@localhost:5432/test?sslmode=disable
 
 .PHONY: test-pgsql
 test-pgsql:
-	TEMPLATE_DB_TYPE=postgres TEMPLATE_DB_DSN='$(TEST_PGSQL_DSN)' $(GO) test -p 1 $(GOTESTFLAGS) $(GO_TEST_PACKAGES) ./tests/integration/...
+	PASTE_DB_TYPE=postgres PASTE_DB_DSN='$(TEST_PGSQL_DSN)' $(GO) test -p 1 $(GOTESTFLAGS) $(GO_TEST_PACKAGES) ./tests/integration/...
+
+PASTE_TEST_S3_URL ?= http://localhost:9000
+PASTE_TEST_S3_ACCESS_KEY ?= minio
+PASTE_TEST_S3_SECRET_KEY ?= minio12345
+
+# S3 storage against a real server (MinIO or RustFS)
+.PHONY: test-s3
+test-s3:
+	PASTE_TEST_S3_URL='$(PASTE_TEST_S3_URL)' PASTE_TEST_S3_ACCESS_KEY='$(PASTE_TEST_S3_ACCESS_KEY)' \
+		PASTE_TEST_S3_SECRET_KEY='$(PASTE_TEST_S3_SECRET_KEY)' $(GO) test -count=1 $(GOTESTFLAGS) ./modules/storage/... -run TestS3
 
 .PHONY: playwright
 playwright: deps-frontend
@@ -197,7 +208,7 @@ playwright: deps-frontend
 test-e2e: frontend
 	PLAYWRIGHT_PROJECT='$(PLAYWRIGHT_PROJECT)' $(GO) test $(GOTESTFLAGS) -count=1 ./tests/e2e/... -run 'TestE2e'
 
-# run one file: make test-e2e#todo  (tests/e2e/todo.test.e2e.ts)
+# run one file: make test-e2e#paste  (tests/e2e/paste.test.e2e.ts)
 .PHONY: test-e2e\#%
 test-e2e\#%: frontend
 	PLAYWRIGHT_PROJECT='$(PLAYWRIGHT_PROJECT)' $(GO) test $(GOTESTFLAGS) -count=1 ./tests/e2e/... -run 'TestE2e/$*'

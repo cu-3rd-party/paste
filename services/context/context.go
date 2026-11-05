@@ -8,8 +8,8 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/pxc1984/template-go-htmx/models/db"
-	"github.com/pxc1984/template-go-htmx/modules/templates"
+	"git.cu3rd.ru/cu3rd/paste/models/db"
+	"git.cu3rd.ru/cu3rd/paste/modules/templates"
 
 	"github.com/go-chi/chi/v5"
 )
