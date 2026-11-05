@@ -26,8 +26,8 @@ curl -d owner=СЕКРЕТ https://paste.cu3rd.ru/ID/delete
 make build && ./paste web     # http://localhost:3000, sqlite + data/blobs
 make lint test test-sqlite    # линтеры, юнит- и интеграционные тесты
 make test-pgsql               # на PostgreSQL (TEST_PGSQL_DSN)
-make test-s3                  # хранилище на настоящем S3 (MinIO, PASTE_TEST_S3_URL)
-docker compose up --build     # приложение + PostgreSQL + MinIO
+make test-s3                  # хранилище на настоящем S3 (RustFS или MinIO, PASTE_TEST_S3_URL)
+docker compose up --build     # приложение + PostgreSQL + RustFS
 ```
 
 Переменные: `PASTE_HTTP_ADDR` (`:3000`), `PASTE_DB_TYPE` (`sqlite`|`postgres`), `PASTE_DB_DSN`,

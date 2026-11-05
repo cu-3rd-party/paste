@@ -111,8 +111,15 @@ func NewS3(ctx context.Context, rawURL, accessKey, secretKey, bucket string) (*S
 	if err != nil {
 		return nil, err
 	}
-	if _, err := client.BucketExists(ctx, bucket); err != nil {
+	exists, err := client.BucketExists(ctx, bucket)
+	if err != nil {
 		return nil, fmt.Errorf("s3 bucket %s: %w", bucket, err)
+	}
+	// self-service creates the bucket in production; local runs and tests start with an empty server
+	if !exists {
+		if err := client.MakeBucket(ctx, bucket, minio.MakeBucketOptions{}); err != nil {
+			return nil, fmt.Errorf("create s3 bucket %s: %w", bucket, err)
+		}
 	}
 	return &S3{client: client, bucket: bucket}, nil
 }

@@ -194,7 +194,7 @@ PASTE_TEST_S3_URL ?= http://localhost:9000
 PASTE_TEST_S3_ACCESS_KEY ?= minio
 PASTE_TEST_S3_SECRET_KEY ?= minio12345
 
-# S3 storage against a real server (MinIO or RustFS)
+# S3 storage against a real server (RustFS or MinIO)
 .PHONY: test-s3
 test-s3:
 	PASTE_TEST_S3_URL='$(PASTE_TEST_S3_URL)' PASTE_TEST_S3_ACCESS_KEY='$(PASTE_TEST_S3_ACCESS_KEY)' \

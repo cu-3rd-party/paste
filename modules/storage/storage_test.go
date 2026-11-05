@@ -7,8 +7,6 @@ import (
 
 	"git.cu3rd.ru/cu3rd/paste/modules/storage"
 
-	"github.com/minio/minio-go/v7"
-	"github.com/minio/minio-go/v7/pkg/credentials"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -36,7 +34,7 @@ func TestLocal(t *testing.T) {
 	testStorage(t, s)
 }
 
-// TestS3 needs an S3 server: make test-s3 (PASTE_TEST_S3_URL, user and password of MinIO/RustFS).
+// TestS3 needs an S3 server: make test-s3 (PASTE_TEST_S3_URL, keys of RustFS or MinIO).
 func TestS3(t *testing.T) {
 	url := os.Getenv("PASTE_TEST_S3_URL")
 	if url == "" {
@@ -44,24 +42,7 @@ func TestS3(t *testing.T) {
 	}
 	user, password := os.Getenv("PASTE_TEST_S3_ACCESS_KEY"), os.Getenv("PASTE_TEST_S3_SECRET_KEY")
 
-	// the bucket exists in production (self-service creates it); here the test makes one
-	admin, err := minio.New(trimScheme(url), &minio.Options{Creds: credentials.NewStaticV4(user, password, ""), BucketLookup: minio.BucketLookupPath})
-	require.NoError(t, err)
-	bucket := "paste-test"
-	if ok, err := admin.BucketExists(t.Context(), bucket); err == nil && !ok {
-		require.NoError(t, admin.MakeBucket(t.Context(), bucket, minio.MakeBucketOptions{}))
-	}
-
-	s, err := storage.NewS3(t.Context(), url, user, password, bucket)
+	s, err := storage.NewS3(t.Context(), url, user, password, "paste-test")
 	require.NoError(t, err)
 	testStorage(t, s)
-}
-
-func trimScheme(url string) string {
-	for _, p := range []string{"http://", "https://"} {
-		if len(url) > len(p) && url[:len(p)] == p {
-			return url[len(p):]
-		}
-	}
-	return url
 }
