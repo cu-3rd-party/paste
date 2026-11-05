@@ -1,0 +1,11 @@
+{{with .Todo}}
+<li id="todo-{{.ID}}" class="todo-item px-3 py-2">
+	<form method="post" action="/todos/{{.ID}}/edit" class="flex gap-2"
+		hx-post="/todos/{{.ID}}/edit" hx-target="#todo-{{.ID}}" hx-swap="outerHTML">
+		<input type="hidden" name="filter" value="{{$.Filter}}">
+		<input name="title" value="{{.Title}}" required maxlength="{{$.MaxTitleLength}}" autofocus aria-label="Title" class="input flex-1"
+			hx-get="/todos/{{.ID}}?filter={{$.Filter}}" hx-trigger="keyup[key=='Escape']" hx-target="#todo-{{.ID}}" hx-swap="outerHTML">
+		<button type="submit" class="btn btn-primary">Save</button>
+	</form>
+</li>
+{{end}}

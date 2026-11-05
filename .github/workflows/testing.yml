@@ -1,0 +1,88 @@
+# Every job only calls
+# make targets, so CI and local runs are the same commands.
+name: testing
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      # DO NOT add checks here, but rather in the Makefile
+      - run: make pr-go
+
+  frontend-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: make pr-frontend
+
+  test-pgsql:
+    needs: [backend-checks]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      pgsql:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_DB: test
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 2s --health-timeout 2s --health-retries 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: make test-pgsql
+        env:
+          TEST_PGSQL_DSN: postgres://postgres:postgres@localhost:5432/test?sslmode=disable
+
+  test-e2e:
+    needs: [backend-checks, frontend-checks]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [chromium, firefox]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: make playwright PLAYWRIGHT_FLAGS=--with-deps PLAYWRIGHT_PROJECT_BROWSER=${{ matrix.project }}
+      - run: make test-e2e PLAYWRIGHT_PROJECT=${{ matrix.project }}
+        env:
+          CI: "true"
+      - name: Upload test artifacts on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-artifacts-${{ matrix.project }}
+          path: tests/e2e/test-artifacts/*
+          retention-days: 3

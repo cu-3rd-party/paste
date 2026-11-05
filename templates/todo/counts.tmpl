@@ -1,0 +1,4 @@
+<span id="todo-counts" {{if .OOB}}hx-swap-oob="true"{{end}} data-total="{{.Counts.Total}}" data-active="{{.Counts.Active}}">
+	{{- .Counts.Active}} {{if eq .Counts.Active 1}}item{{else}}items{{end}} left
+	{{- if .Counts.Done}} · {{.Counts.Done}} done{{end -}}
+</span>
