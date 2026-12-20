@@ -6,7 +6,8 @@
 - Текст или файл до 10 МБ, срок хранения 1 час / 1 день / 1 неделя / 30 дней, вечных вставок нет.
 - Подсветка синтаксиса на сервере (chroma), язык определяется по имени файла или по содержимому.
 - Удалить вставку может только автор: секрет лежит в cookie `paste_owner` (или приходит curl'у в `X-Paste-Owner`).
-- Метаданные в PostgreSQL, содержимое в S3 (в проде бакет self-service с квотой). Без S3 содержимое лежит в каталоге.
+- Метаданные в PostgreSQL, содержимое в S3. В проде это холодное хранилище s3tg
+  (Telegram), бакет и ключ выдаёт self-service. Без S3 содержимое лежит в каталоге.
 
 ```sh
 curl -F file=@main.go https://paste.cu3rd.ru
@@ -32,7 +33,8 @@ docker compose up --build     # приложение + PostgreSQL + RustFS
 
 Переменные: `PASTE_HTTP_ADDR` (`:3000`), `PASTE_DB_TYPE` (`sqlite`|`postgres`), `PASTE_DB_DSN`,
 `PASTE_MAX_SIZE` (байты, 10 МБ), `PASTE_STORAGE_PATH` (`data/blobs`), `PASTE_S3_URL`, `PASTE_S3_ACCESS_KEY`,
-`PASTE_S3_SECRET_KEY`, `PASTE_S3_BUCKET_NAME`, `PASTE_COOKIE_SECURE` (`false` для http).
+`PASTE_S3_SECRET_KEY`, `PASTE_S3_BUCKET_NAME`, `PASTE_S3_REGION` (`us-east-1`),
+`PASTE_COOKIE_SECURE` (`false` для http).
 
 ## Деплой
 

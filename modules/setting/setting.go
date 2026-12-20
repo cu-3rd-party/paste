@@ -29,6 +29,8 @@ var (
 	S3SecretKey = ""
 	// S3Bucket is the bucket for paste contents.
 	S3Bucket = ""
+	// S3Region is the S3 signing region.
+	S3Region = "us-east-1"
 
 	// CookieSecure marks the owner cookie Secure; turn off for plain-http local runs.
 	CookieSecure = true
@@ -44,11 +46,12 @@ func Load() {
 		MaxSize = v
 	}
 	StoragePath = env("PASTE_STORAGE_PATH", StoragePath)
-	// self-service creates these from s3.targetEnvPrefix: PASTE_S3_
+	// self-service creates these from coldStorage.targetEnvPrefix: PASTE_S3_
 	S3URL = env("PASTE_S3_URL", S3URL)
 	S3AccessKey = env("PASTE_S3_ACCESS_KEY", S3AccessKey)
 	S3SecretKey = env("PASTE_S3_SECRET_KEY", S3SecretKey)
 	S3Bucket = env("PASTE_S3_BUCKET_NAME", S3Bucket)
+	S3Region = env("PASTE_S3_REGION", S3Region)
 	CookieSecure = env("PASTE_COOKIE_SECURE", "true") != "false"
 }
 

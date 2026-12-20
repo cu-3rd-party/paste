@@ -10,6 +10,7 @@ services:
       PASTE_S3_ACCESS_KEY: minio
       PASTE_S3_SECRET_KEY: minio12345
       PASTE_S3_BUCKET_NAME: paste
+      PASTE_S3_REGION: us-east-1
       PASTE_COOKIE_SECURE: "false"
     depends_on:
       db:

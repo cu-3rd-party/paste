@@ -1,5 +1,5 @@
 // Package storage keeps paste contents outside the database: a directory for
-// local runs and tests, an S3 bucket in production (its quota caps total size).
+// local runs and tests, cold S3 storage backed by Telegram in production.
 package storage
 
 import (
@@ -40,7 +40,7 @@ func Init(ctx context.Context) error {
 		current = s
 		return nil
 	}
-	s, err := NewS3(ctx, setting.S3URL, setting.S3AccessKey, setting.S3SecretKey, setting.S3Bucket)
+	s, err := NewS3(ctx, setting.S3URL, setting.S3AccessKey, setting.S3SecretKey, setting.S3Bucket, setting.S3Region)
 	if err != nil {
 		return err
 	}
@@ -96,16 +96,20 @@ type S3 struct {
 	bucket string
 }
 
-// NewS3 connects to an S3 endpoint given as a URL.
-func NewS3(ctx context.Context, rawURL, accessKey, secretKey, bucket string) (*S3, error) {
+// NewS3 connects to an S3 endpoint given as a URL. Cold storage accepts only
+// path-style requests and creates the bucket on first use.
+func NewS3(ctx context.Context, rawURL, accessKey, secretKey, bucket, region string) (*S3, error) {
 	u, err := url.Parse(rawURL)
 	if err != nil {
 		return nil, fmt.Errorf("s3 url: %w", err)
 	}
+	if region == "" {
+		region = "us-east-1"
+	}
 	client, err := minio.New(u.Host, &minio.Options{
 		Creds:        credentials.NewStaticV4(accessKey, secretKey, ""),
 		Secure:       u.Scheme == "https",
-		Region:       "us-east-1",
+		Region:       region,
 		BucketLookup: minio.BucketLookupPath,
 	})
 	if err != nil {
@@ -115,7 +119,7 @@ func NewS3(ctx context.Context, rawURL, accessKey, secretKey, bucket string) (*S
 	if err != nil {
 		return nil, fmt.Errorf("s3 bucket %s: %w", bucket, err)
 	}
-	// self-service creates the bucket in production; local runs and tests start with an empty server
+	// cold storage creates the bucket lazily; local runs and tests start with an empty server
 	if !exists {
 		if err := client.MakeBucket(ctx, bucket, minio.MakeBucketOptions{}); err != nil {
 			return nil, fmt.Errorf("create s3 bucket %s: %w", bucket, err)

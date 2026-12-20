@@ -42,7 +42,7 @@ func TestS3(t *testing.T) {
 	}
 	user, password := os.Getenv("PASTE_TEST_S3_ACCESS_KEY"), os.Getenv("PASTE_TEST_S3_SECRET_KEY")
 
-	s, err := storage.NewS3(t.Context(), url, user, password, "paste-test")
+	s, err := storage.NewS3(t.Context(), url, user, password, "paste-test", "us-east-1")
 	require.NoError(t, err)
 	testStorage(t, s)
 }
