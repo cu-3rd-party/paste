@@ -3,6 +3,7 @@
 package storage
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -19,6 +20,8 @@ import (
 
 // ErrNotExist is returned by Get for a missing object.
 var ErrNotExist = errors.New("object does not exist")
+
+const partSize = 16 << 20
 
 // Storage stores blobs by key.
 type Storage interface {
@@ -146,11 +149,69 @@ func NewS3(ctx context.Context, rawURL, accessKey, secretKey, bucket, region str
 // Put uploads the blob. A 16 MiB part keeps memory bounded: minio-go would
 // otherwise choose ~537 MiB parts for an unknown-size stream.
 func (s *S3) Put(ctx context.Context, key string, r io.Reader, size int64) error {
-	_, err := s.client.PutObject(ctx, s.bucket, key, r, size, minio.PutObjectOptions{
-		ContentType: "application/octet-stream",
-		PartSize:    16 << 20,
-	})
-	return err
+	if size >= 0 {
+		_, err := s.client.PutObject(ctx, s.bucket, key, r, size, minio.PutObjectOptions{
+			ContentType: "application/octet-stream",
+			PartSize:    partSize,
+		})
+		return err
+	}
+	return s.putStream(ctx, key, r)
+}
+
+// putStream uploads an unknown-size stream with exact part lengths. minio-go's
+// own unknown-size path sets Content-Length to the full part size even for a
+// short final part, which the server rejects.
+func (s *S3) putStream(ctx context.Context, key string, r io.Reader) (err error) {
+	core := minio.Core{Client: s.client}
+	opts := minio.PutObjectOptions{ContentType: "application/octet-stream"}
+	uploadID, err := core.NewMultipartUpload(ctx, s.bucket, key, opts)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err != nil {
+			_ = core.AbortMultipartUpload(ctx, s.bucket, key, uploadID)
+		}
+	}()
+
+	buf := make([]byte, partSize)
+	parts := make([]minio.CompletePart, 0, 1024)
+	partNumber := 1
+	for {
+		n, readErr := io.ReadFull(r, buf)
+		if n == 0 && readErr == nil {
+			return io.ErrNoProgress
+		}
+		if n > 0 {
+			if partNumber > 10000 {
+				return errors.New("s3 upload has more than 10000 parts")
+			}
+			part, putErr := core.PutObjectPart(ctx, s.bucket, key, uploadID, partNumber,
+				bytes.NewReader(buf[:n]), int64(n), minio.PutObjectPartOptions{})
+			if putErr != nil {
+				return putErr
+			}
+			parts = append(parts, minio.CompletePart{PartNumber: partNumber, ETag: part.ETag})
+			partNumber++
+		}
+		switch {
+		case readErr == nil:
+		case errors.Is(readErr, io.ErrUnexpectedEOF), errors.Is(readErr, io.EOF):
+			if len(parts) == 0 {
+				// An empty multipart upload has no parts to complete; abort it
+				// and let the caller report the empty paste.
+				if abortErr := core.AbortMultipartUpload(ctx, s.bucket, key, uploadID); abortErr != nil {
+					return abortErr
+				}
+				return nil
+			}
+			_, err = core.CompleteMultipartUpload(ctx, s.bucket, key, uploadID, parts, opts)
+			return err
+		default:
+			return readErr
+		}
+	}
 }
 
 // Get downloads the blob.
