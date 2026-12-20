@@ -17,7 +17,7 @@ var (
 	StaticRoot = "."
 
 	// MaxSize is the largest paste in bytes.
-	MaxSize int64 = 10 << 20
+	MaxSize int64 = 10 << 30
 
 	// StoragePath is the directory for paste contents when S3 is not configured.
 	StoragePath = "data/blobs"

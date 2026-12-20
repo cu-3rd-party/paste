@@ -3,6 +3,7 @@ package storage_test
 import (
 	"io"
 	"os"
+	"strings"
 	"testing"
 
 	"git.cu3rd.ru/cu3rd/paste/modules/storage"
@@ -13,7 +14,7 @@ import (
 
 func testStorage(t *testing.T, s storage.Storage) {
 	ctx := t.Context()
-	require.NoError(t, s.Put(ctx, "Key12345", []byte("hello")))
+	require.NoError(t, s.Put(ctx, "Key12345", strings.NewReader("hello"), 5))
 
 	r, err := s.Get(ctx, "Key12345")
 	require.NoError(t, err)

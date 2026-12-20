@@ -6,6 +6,7 @@
 package paste
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -34,6 +35,9 @@ const (
 	maxHighlightSize = 1 << 20
 	// room for the multipart framing and the small fields around the contents
 	formOverhead = 64 << 10
+	// text pasted into the form is kept in memory up to this size; larger
+	// content is streamed to storage like a file upload
+	inlineContentLimit = 10 << 20
 )
 
 // ownerSecret is the secret from the cookie, or from the "owner" field for clients without cookies.
@@ -100,7 +104,8 @@ func Create(ctx *context.Context) {
 	in, err := readInput(ctx)
 	if err != nil {
 		var tooLarge *http.MaxBytesError
-		if errors.As(err, &tooLarge) {
+		var tooLargeErr paste_service.ErrTooLarge
+		if errors.As(err, &tooLarge) || errors.As(err, &tooLargeErr) {
 			ctx.PlainText(http.StatusRequestEntityTooLarge, paste_service.ErrTooLarge{Max: setting.MaxSize}.Error())
 			return
 		}
@@ -136,8 +141,7 @@ func Create(ctx *context.Context) {
 
 // readInput reads the fields name, expires and owner, and the contents from
 // the "file" upload or, when it is empty, the "content" text.
-func readInput(ctx *context.Context) (paste_service.Input, error) {
-	var in paste_service.Input
+func readInput(ctx *context.Context) (in paste_service.Input, err error) {
 	ctx.Req.Body = http.MaxBytesReader(ctx.Resp, ctx.Req.Body, setting.MaxSize+formOverhead)
 
 	mr, err := ctx.Req.MultipartReader()
@@ -153,9 +157,21 @@ func readInput(ctx *context.Context) (paste_service.Input, error) {
 		return in, err
 	}
 
-	// parts are streamed instead of ParseMultipartForm, which spills large files to disk
-	var file, content []byte
+	// Parts are streamed: the file goes to storage as it arrives, so a
+	// multi-gigabyte upload never lives in memory. Only the fields and a
+	// small text prefix are buffered.
+	var fileStored, contentStored *paste_service.Stored
+	var content []byte
 	var fileName string
+	stored := make([]*paste_service.Stored, 0, 2)
+	defer func() {
+		if err != nil {
+			for _, st := range stored {
+				paste_service.Discard(ctx.Req.Context(), st)
+			}
+		}
+	}()
+
 	fields := map[string]string{}
 	for {
 		part, err := mr.NextPart()
@@ -167,10 +183,30 @@ func readInput(ctx *context.Context) (paste_service.Input, error) {
 		}
 		switch name := part.FormName(); name {
 		case "file":
+			if fileStored != nil {
+				_ = part.Close()
+				return in, errors.New("несколько файлов в одной форме")
+			}
 			fileName = part.FileName()
-			file, err = io.ReadAll(part)
+			fileStored, err = paste_service.Store(ctx.Req.Context(), part, -1)
+			if errors.Is(err, paste_service.ErrEmpty) {
+				// Browsers always send an empty file part when no file is chosen.
+				fileStored, err = nil, nil
+			} else if fileStored != nil {
+				stored = append(stored, fileStored)
+			}
 		case "content":
-			content, err = io.ReadAll(part)
+			var b []byte
+			b, err = io.ReadAll(io.LimitReader(part, inlineContentLimit+1))
+			if err == nil && len(b) > inlineContentLimit {
+				// Large text: keep the already-read prefix and stream the rest.
+				contentStored, err = paste_service.Store(ctx.Req.Context(), io.MultiReader(bytes.NewReader(b), part), -1)
+				if contentStored != nil {
+					stored = append(stored, contentStored)
+				}
+			} else if err == nil {
+				content = b
+			}
 		case "name", "expires", "owner":
 			var v []byte
 			v, err = io.ReadAll(io.LimitReader(part, 1024))
@@ -181,6 +217,7 @@ func readInput(ctx *context.Context) (paste_service.Input, error) {
 			return in, err
 		}
 	}
+
 	// ownerSecret reads the owner field through PostForm; the body is already consumed
 	ctx.Req.PostForm = map[string][]string{}
 	if v, ok := fields["owner"]; ok {
@@ -188,11 +225,16 @@ func readInput(ctx *context.Context) (paste_service.Input, error) {
 	}
 
 	in.Name, in.Expiry = fields["name"], fields["expires"]
-	if len(file) > 0 {
-		in.Data = file
+	if fileStored != nil {
+		in.Stored = fileStored
+		if contentStored != nil {
+			paste_service.Discard(ctx.Req.Context(), contentStored)
+		}
 		if in.Name == "" {
 			in.Name = fileName
 		}
+	} else if contentStored != nil {
+		in.Stored = contentStored
 	} else {
 		in.Data = content
 	}

@@ -59,6 +59,9 @@ func TestCreateRejects(t *testing.T) {
 	_, err = paste_service.Create(t.Context(), paste_service.Input{Data: []byte("x"), Expiry: "10y", OwnerSecret: "s"})
 	require.ErrorIs(t, err, db.ErrInvalidArgument)
 
+	old := setting.MaxSize
+	setting.MaxSize = 1 << 20
+	defer func() { setting.MaxSize = old }()
 	_, err = paste_service.Create(t.Context(), paste_service.Input{Data: make([]byte, setting.MaxSize+1), OwnerSecret: "s"})
 	require.ErrorAs(t, err, new(paste_service.ErrTooLarge))
 }

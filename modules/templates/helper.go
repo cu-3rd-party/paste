@@ -30,15 +30,18 @@ func favicon(logo string) template.HTML {
 	return template.HTML(`<link rel="icon" href="data:image/svg+xml,` + svg + `">`) //nolint:gosec // our own file
 }
 
-// FileSize formats bytes as B, KiB or MiB.
+// FileSize formats bytes as B, KiB, MiB or GiB.
 func FileSize(n int64) string {
 	switch {
 	case n < 1<<10:
 		return fmt.Sprintf("%d Б", n)
 	case n < 1<<20:
 		return fmt.Sprintf("%.1f КБ", float64(n)/(1<<10))
+	case n < 1<<30:
+		return fmt.Sprintf("%.1f МБ", float64(n)/(1<<20))
+	default:
+		return fmt.Sprintf("%.1f ГБ", float64(n)/(1<<30))
 	}
-	return fmt.Sprintf("%.1f МБ", float64(n)/(1<<20))
 }
 
 // AssetVersion busts browser caches of /assets between builds.

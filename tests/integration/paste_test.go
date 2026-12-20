@@ -140,6 +140,10 @@ func TestCreateErrors(t *testing.T) {
 	MakeRequest(t, multipartRequest(t, map[string]string{"content": ""}, "", nil), http.StatusUnprocessableEntity)
 	MakeRequest(t, multipartRequest(t, map[string]string{"content": "x", "expires": "forever"}, "", nil), http.StatusUnprocessableEntity)
 
+	old := setting.MaxSize
+	setting.MaxSize = 1 << 20
+	defer func() { setting.MaxSize = old }()
+
 	big := multipartRequest(t, nil, "big.bin", make([]byte, setting.MaxSize+1))
 	MakeRequest(t, big, http.StatusRequestEntityTooLarge)
 

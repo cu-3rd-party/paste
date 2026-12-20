@@ -3,7 +3,6 @@
 package storage
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -23,7 +22,9 @@ var ErrNotExist = errors.New("object does not exist")
 
 // Storage stores blobs by key.
 type Storage interface {
-	Put(ctx context.Context, key string, data []byte) error
+	// Put streams the contents. A negative size means the size is unknown;
+	// S3 then uses multipart upload without buffering the whole object.
+	Put(ctx context.Context, key string, r io.Reader, size int64) error
 	Get(ctx context.Context, key string) (io.ReadCloser, error)
 	Delete(ctx context.Context, key string) error
 }
@@ -69,8 +70,22 @@ func NewLocal(dir string) (*Local, error) {
 func (l *Local) path(key string) string { return filepath.Join(l.dir, filepath.Base(key)) }
 
 // Put writes the blob.
-func (l *Local) Put(_ context.Context, key string, data []byte) error {
-	return os.WriteFile(l.path(key), data, 0o644)
+func (l *Local) Put(_ context.Context, key string, r io.Reader, _ int64) error {
+	f, err := os.Create(l.path(key))
+	if err != nil {
+		return err
+	}
+	_, copyErr := io.Copy(f, r)
+	closeErr := f.Close()
+	if copyErr != nil {
+		_ = os.Remove(l.path(key))
+		return copyErr
+	}
+	if closeErr != nil {
+		_ = os.Remove(l.path(key))
+		return closeErr
+	}
+	return nil
 }
 
 // Get opens the blob.
@@ -128,10 +143,13 @@ func NewS3(ctx context.Context, rawURL, accessKey, secretKey, bucket, region str
 	return &S3{client: client, bucket: bucket}, nil
 }
 
-// Put uploads the blob.
-func (s *S3) Put(ctx context.Context, key string, data []byte) error {
-	_, err := s.client.PutObject(ctx, s.bucket, key, bytes.NewReader(data), int64(len(data)),
-		minio.PutObjectOptions{ContentType: "application/octet-stream"})
+// Put uploads the blob. A 16 MiB part keeps memory bounded: minio-go would
+// otherwise choose ~537 MiB parts for an unknown-size stream.
+func (s *S3) Put(ctx context.Context, key string, r io.Reader, size int64) error {
+	_, err := s.client.PutObject(ctx, s.bucket, key, r, size, minio.PutObjectOptions{
+		ContentType: "application/octet-stream",
+		PartSize:    16 << 20,
+	})
 	return err
 }
 

@@ -69,61 +69,203 @@ func IsOwner(p *paste_model.Paste, secret string) bool {
 	return secret != "" && subtle.ConstantTimeCompare([]byte(HashOwner(secret)), []byte(p.OwnerHash)) == 1
 }
 
-// Input is a paste being created.
+// Input is a paste being created. Data is used for in-memory contents;
+// Stored is an already uploaded stream, consumed by the multipart handler
+// before all form fields are known.
 type Input struct {
 	Name        string
 	Data        []byte
+	Stored      *Stored
 	Expiry      string
 	OwnerSecret string
 }
+
+// Stored is content already written to storage under a newly generated slug.
+type Stored struct {
+	Slug   string
+	Size   int64
+	IsText bool
+	Prefix []byte
+}
+
+// prefixLimit is enough for MIME sniffing and language detection.
+const prefixLimit = 64 << 10
+
+// ErrEmpty is returned when the uploaded part has no bytes. A browser sends
+// an empty file part when no file was chosen, so the handler can fall back
+// to the content field.
+var ErrEmpty = errors.New("вставка пустая")
 
 // ErrTooLarge is returned for contents over setting.MaxSize.
 type ErrTooLarge struct{ Max int64 }
 
 func (err ErrTooLarge) Error() string {
-	return fmt.Sprintf("вставка больше %d МБ", err.Max>>20)
+	return fmt.Sprintf("вставка больше %s", humanSize(err.Max))
+}
+
+func humanSize(n int64) string {
+	switch {
+	case n >= 1<<30:
+		return fmt.Sprintf("%.1f ГБ", float64(n)/(1<<30))
+	case n >= 1<<20:
+		return fmt.Sprintf("%.1f МБ", float64(n)/(1<<20))
+	case n >= 1<<10:
+		return fmt.Sprintf("%.1f КБ", float64(n)/(1<<10))
+	default:
+		return fmt.Sprintf("%d Б", n)
+	}
+}
+
+// Store streams content into storage under a new slug. It never buffers the
+// whole object: only a 64 KiB prefix is kept for MIME and language detection.
+func Store(ctx context.Context, r io.Reader, size int64) (*Stored, error) {
+	if size == 0 {
+		return nil, ErrEmpty
+	}
+	if size > setting.MaxSize {
+		return nil, ErrTooLarge{Max: setting.MaxSize}
+	}
+	slug := NewSlug()
+	in := &streamInspector{max: setting.MaxSize, prefix: make([]byte, 0, prefixLimit), textOK: true}
+	err := storage.Get().Put(ctx, slug, io.TeeReader(r, in), size)
+	if in.tooLarge {
+		_ = storage.Get().Delete(ctx, slug)
+		return nil, ErrTooLarge{Max: setting.MaxSize}
+	}
+	if err != nil {
+		_ = storage.Get().Delete(ctx, slug)
+		return nil, err
+	}
+	if in.size == 0 {
+		_ = storage.Get().Delete(ctx, slug)
+		return nil, ErrEmpty
+	}
+	in.textOK = in.textOK && len(in.carry) == 0
+	return &Stored{Slug: slug, Size: in.size, IsText: in.textOK, Prefix: in.prefix}, nil
+}
+
+// Discard removes content uploaded by Store when its metadata is rejected.
+func Discard(ctx context.Context, st *Stored) {
+	if st == nil {
+		return
+	}
+	if err := storage.Get().Delete(ctx, st.Slug); err != nil {
+		slog.Error("remove orphaned contents", "slug", st.Slug, "err", err)
+	}
+}
+
+// streamInspector counts bytes, keeps a small prefix and validates UTF-8
+// without accumulating the stream.
+type streamInspector struct {
+	max      int64
+	size     int64
+	prefix   []byte
+	textOK   bool
+	carry    []byte
+	tooLarge bool
+}
+
+func (s *streamInspector) Write(p []byte) (int, error) {
+	if s.size+int64(len(p)) > s.max {
+		s.tooLarge = true
+		return 0, ErrTooLarge{Max: s.max}
+	}
+	s.size += int64(len(p))
+	if len(s.prefix) < prefixLimit {
+		n := min(prefixLimit-len(s.prefix), len(p))
+		s.prefix = append(s.prefix, p[:n]...)
+	}
+	s.inspectText(p)
+	return len(p), nil
+}
+
+func (s *streamInspector) inspectText(p []byte) {
+	if !s.textOK {
+		return
+	}
+	if bytes.IndexByte(p, 0) >= 0 {
+		s.textOK = false
+		return
+	}
+	if len(s.carry) > 0 {
+		buf := make([]byte, 0, len(s.carry)+len(p))
+		buf = append(buf, s.carry...)
+		buf = append(buf, p...)
+		p = buf
+		s.carry = nil
+	}
+	for len(p) > 0 {
+		if !utf8.FullRune(p) {
+			s.carry = append(s.carry[:0], p...)
+			return
+		}
+		r, n := utf8.DecodeRune(p)
+		if r == utf8.RuneError && n == 1 {
+			s.textOK = false
+			return
+		}
+		p = p[n:]
+	}
 }
 
 // Create stores the contents and inserts the row.
 func Create(ctx context.Context, in Input) (*paste_model.Paste, error) {
 	name, err := paste_model.NormalizeName(in.Name)
 	if err != nil {
+		Discard(ctx, in.Stored)
 		return nil, err
 	}
 	ttl, err := paste_model.ParseExpiry(in.Expiry)
 	if err != nil {
+		Discard(ctx, in.Stored)
 		return nil, err
 	}
-	if len(in.Data) == 0 {
-		return nil, paste_model.ErrInvalidPaste{Reason: "вставка пустая"}
-	}
-	if int64(len(in.Data)) > setting.MaxSize {
-		return nil, ErrTooLarge{Max: setting.MaxSize}
-	}
 	if in.OwnerSecret == "" {
+		Discard(ctx, in.Stored)
 		return nil, errors.New("owner secret is required")
 	}
 
-	p := &paste_model.Paste{
-		Slug:        NewSlug(),
-		Name:        name,
-		Size:        int64(len(in.Data)),
-		IsText:      IsText(in.Data),
-		OwnerHash:   HashOwner(in.OwnerSecret),
-		ExpiresUnix: time.Now().Add(ttl).Unix(),
-	}
-	p.ContentType = contentType(name, in.Data, p.IsText)
-	if p.IsText {
-		p.Language = detectLanguage(name, in.Data)
+	if in.Stored == nil {
+		if len(in.Data) == 0 {
+			return nil, paste_model.ErrInvalidPaste{Reason: "вставка пустая"}
+		}
+		if int64(len(in.Data)) > setting.MaxSize {
+			return nil, ErrTooLarge{Max: setting.MaxSize}
+		}
+		in.Stored, err = Store(ctx, bytes.NewReader(in.Data), int64(len(in.Data)))
+		if err != nil {
+			return nil, err
+		}
 	}
 
-	if err := storage.Get().Put(ctx, p.Slug, in.Data); err != nil {
-		return nil, fmt.Errorf("store contents: %w", err)
+	p, err := insertStored(ctx, in.Stored, name, ttl, HashOwner(in.OwnerSecret))
+	if err != nil {
+		Discard(ctx, in.Stored)
+		return nil, err
+	}
+	return p, nil
+}
+
+func insertStored(ctx context.Context, st *Stored, name string, ttl time.Duration, ownerHash string) (*paste_model.Paste, error) {
+	if st.Size == 0 {
+		return nil, paste_model.ErrInvalidPaste{Reason: "вставка пустая"}
+	}
+	if st.Size > setting.MaxSize {
+		return nil, ErrTooLarge{Max: setting.MaxSize}
+	}
+	p := &paste_model.Paste{
+		Slug:        st.Slug,
+		Name:        name,
+		Size:        st.Size,
+		IsText:      st.IsText,
+		OwnerHash:   ownerHash,
+		ExpiresUnix: time.Now().Add(ttl).Unix(),
+	}
+	p.ContentType = contentType(name, st.Prefix, p.IsText)
+	if p.IsText {
+		p.Language = detectLanguage(name, st.Prefix)
 	}
 	if err := paste_model.Create(ctx, p); err != nil {
-		if derr := storage.Get().Delete(ctx, p.Slug); derr != nil {
-			slog.Error("remove orphaned contents", "slug", p.Slug, "err", derr)
-		}
 		return nil, err
 	}
 	return p, nil
